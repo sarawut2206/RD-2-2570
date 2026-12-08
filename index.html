@@ -81,7 +81,7 @@ th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;white-
   <p class="msg" id="err" role="alert"></p>
   <div class="actions"><button type="button" class="primary" id="send">ส่งข้อมูลให้ครู</button><button type="button" id="pdf">ดาวน์โหลด PDF</button><button type="button" id="print">พิมพ์</button><button type="reset">ล้าง</button></div>
   <p id="stat" role="status"></p>
-  <p class="hint">ลายเซ็น ความยินยอมของผู้ปกครอง คำรับรองสถานศึกษา และผลตรวจหลักฐาน ให้เซ็นและติ๊กบนกระดาษ<br>ข้อมูลที่กดส่งจะเก็บในชีตของครู ใช้สำหรับจัดทำใบรายงานตัว นศท. เท่านั้น</p>
+  <p class="hint">ลายเซ็น ความยินยอมของผู้ปกครอง คำรับรองสถานศึกษา และผลตรวจหลักฐาน ให้เซ็นและติ๊กบนกระดาษ<br>เมื่อกดส่ง ดาวน์โหลด หรือพิมพ์ ข้อมูลจะเก็บในชีตของครู ใช้สำหรับจัดทำใบรายงานตัว นศท. เท่านั้น</p>
 </form>
 <section class="preview" aria-label="ตัวอย่างใบรายงานตัว"><canvas id="paper" width="1819" height="2573"></canvas></section>
 </main>
@@ -232,16 +232,18 @@ $('f').addEventListener('input', e=>{ if(e.target.id==='cid') e.target.value=fmt
 $('f').addEventListener('reset', ()=>setTimeout(()=>{ $('prefix').replaceChildren(); $('relOther').hidden=true; $('find').value=$('sid').value=''; fillPick(); $('err').textContent=$('stat').textContent=''; document.querySelectorAll('.bad').forEach(e=>e.classList.remove('bad')); render(); }));
 $('f').addEventListener('submit', e=>e.preventDefault());
 const fileName = d => `รด2_${d.first}_${d.last}.pdf`.replace(/[\\/:*?"<>|\s]+/g,'_');
-$('pdf').onclick = async ()=>{ if(!check()) return; const d=read(); save(makePdf([await pageJpeg(d)]), fileName(d)); };
-$('print').onclick = async ()=>{ if(check()) printPages([await pageJpeg(read())]); };
-$('send').onclick = async ()=>{
-  if(!check()) return;
+/* ทุกครั้งที่ออกใบ (ส่ง ดาวน์โหลด พิมพ์) ให้บันทึกลงชีตและ Drive ของครู */
+async function submit(){
   if(!CONFIG.SCRIPT_URL){ $('err').textContent='ยังไม่ได้เชื่อมระบบรับข้อมูลของครู (โหมดทดลอง) ดาวน์โหลด PDF ได้ตามปกติ'; return; }
-  $('send').disabled=true; $('stat').className=''; $('stat').textContent='กำลังส่ง...';
-  try{ const d=read(); await api({action:'submit',data:d,pdf:await toB64(makePdf([await pageJpeg(d)]))}); $('stat').className='ok'; $('stat').textContent='ส่งข้อมูลเรียบร้อยแล้ว ถ้าแก้ไข ให้กรอกใหม่แล้วกดส่งอีกครั้ง'; }
-  catch(e){ $('stat').className='msg'; $('stat').textContent='ส่งไม่สำเร็จ: '+e.message; }
+  const d=read();
+  $('send').disabled=true; $('stat').className=''; $('stat').textContent='กำลังส่งข้อมูลให้ครู... อย่าเพิ่งปิดหน้านี้';
+  try{ await api({action:'submit',data:d,pdf:await toB64(makePdf([await pageJpeg(d)]))}); $('stat').className='ok'; $('stat').textContent='ส่งข้อมูลให้ครูเรียบร้อยแล้ว ถ้าแก้ไข ให้กรอกใหม่แล้วกดส่งอีกครั้ง'; }
+  catch(e){ $('stat').className='msg'; $('stat').textContent='ส่งข้อมูลให้ครูไม่สำเร็จ กดปุ่ม "ส่งข้อมูลให้ครู" อีกครั้ง ('+e.message+')'; }
   $('send').disabled=false;
-};
+}
+$('pdf').onclick = async ()=>{ if(!check()) return; const d=read(); save(makePdf([await pageJpeg(d)]), fileName(d)); await submit(); };
+$('print').onclick = async ()=>{ if(!check()) return; const u=await pageJpeg(read()); await submit(); await printPages([u]); };
+$('send').onclick = async ()=>{ if(check()) await submit(); };
 
 /* ครู */
 let rows=[], pin='';
