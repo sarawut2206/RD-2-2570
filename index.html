@@ -233,13 +233,26 @@ $('f').addEventListener('reset', ()=>setTimeout(()=>{ $('prefix').replaceChildre
 $('f').addEventListener('submit', e=>e.preventDefault());
 const fileName = d => `รด2_${d.first}_${d.last}.pdf`.replace(/[\\/:*?"<>|\s]+/g,'_');
 /* ทุกครั้งที่ออกใบ (ส่ง ดาวน์โหลด พิมพ์) ให้บันทึกลงชีตและ Drive ของครู */
+let sending=false;
+const lockButtons = on => { sending=on; ['send','pdf','print'].forEach(i=>$(i).disabled=on); };
+window.addEventListener('beforeunload', e=>{ if(sending){ e.preventDefault(); e.returnValue=''; } });
+async function sendRetry(body){
+  for(let i=1;;i++){
+    try{ return await api(body); }
+    catch(e){
+      if(i>=5 || /ไม่พบเลข|ข้อมูลไม่ครบ/.test(e.message)) throw e;
+      $('stat').textContent=`มีคนส่งพร้อมกันหลายคน กำลังลองใหม่ให้อัตโนมัติ (ครั้งที่ ${i+1}/5) อย่าปิดหน้านี้`;
+      await new Promise(r=>setTimeout(r, i*3000+Math.random()*7000));
+    }
+  }
+}
 async function submit(){
   if(!CONFIG.SCRIPT_URL){ $('err').textContent='ยังไม่ได้เชื่อมระบบรับข้อมูลของครู (โหมดทดลอง) ดาวน์โหลด PDF ได้ตามปกติ'; return; }
   const d=read();
-  $('send').disabled=true; $('stat').className=''; $('stat').textContent='กำลังส่งข้อมูลให้ครู... อย่าเพิ่งปิดหน้านี้';
-  try{ await api({action:'submit',data:d,pdf:await toB64(makePdf([await pageJpeg(d)]))}); $('stat').className='ok'; $('stat').textContent='ส่งข้อมูลให้ครูเรียบร้อยแล้ว ถ้าแก้ไข ให้กรอกใหม่แล้วกดส่งอีกครั้ง'; }
+  lockButtons(true); $('stat').className=''; $('stat').textContent='กำลังส่งข้อมูลให้ครู... อย่าเพิ่งปิดหน้านี้';
+  try{ await sendRetry({action:'submit',data:d,pdf:await toB64(makePdf([await pageJpeg(d)]))}); $('stat').className='ok'; $('stat').textContent='ส่งข้อมูลให้ครูเรียบร้อยแล้ว ถ้าแก้ไข ให้กรอกใหม่แล้วกดส่งอีกครั้ง'; }
   catch(e){ $('stat').className='msg'; $('stat').textContent='ส่งข้อมูลให้ครูไม่สำเร็จ กดปุ่ม "ส่งข้อมูลให้ครู" อีกครั้ง ('+e.message+')'; }
-  $('send').disabled=false;
+  lockButtons(false);
 }
 $('pdf').onclick = async ()=>{ if(!check()) return; const d=read(); save(makePdf([await pageJpeg(d)]), fileName(d)); await submit(); };
 $('print').onclick = async ()=>{ if(!check()) return; const u=await pageJpeg(read()); await submit(); await printPages([u]); };
